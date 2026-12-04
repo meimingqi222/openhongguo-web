@@ -10,6 +10,10 @@ import (
 )
 
 const (
+	// PathPlaybackV5 是播放模型接口。2026-11-20 起服务端把 dr_scene 从路径段
+	// 移进了请求体（App 里的模板是 POST /novel/player/multi_video_model/:dr_scene/v1/），
+	// 旧路径 /multi_video_model/player/v1 仍回 HTTP 200 但响应体为空，
+	// 所以它不再被当成「路由不可用」。
 	PathPlaybackV5      = "/novel/player/multi_video_model/v1/"
 	PlaybackVersionCode = 74332
 	PlaybackVersionName = "7.4.3.32"
@@ -65,6 +69,33 @@ func PlaybackV5Pairs(id SearchIdentity) [][2]string {
 		{"iid", id.InstallID},
 		{"device_id", id.DeviceID},
 	}
+}
+
+// PlaybackTabPairs 是 video_tab GET 的设备画像 + 业务参数（7.3.9.32 Redmi
+// 25053RT47C）。设备 id/iid/cdid 取自注册身份，其余画像对齐官方 6.7 形态；
+// ts 与 _rticket 由签名器追加。顺序是签名的一部分。
+func PlaybackTabPairs(id SearchIdentity, episodeID string) [][2]string {
+	return [][2]string{
+		{"aid", AID}, {"app_name", AppName},
+		{"version_code", VersionCode}, {"version_name", VersionName},
+		{"manifest_version_code", VersionCode}, {"update_version_code", VersionCode},
+		{"channel", "update_64"}, {"device_platform", DevicePlatform}, {"os", "android"}, {"ssmix", "a"},
+		{"device_type", "25053RT47C"}, {"device_brand", "Redmi"}, {"language", "zh"},
+		{"os_api", "36"}, {"os_version", "16"}, {"resolution", "1280*2772"}, {"dpi", "520"},
+		{"ac", "wifi"}, {"host_abi", "arm64-v8a"}, {"dragon_device_type", "phone"},
+		{"pv_player", VersionCode}, {"compliance_status", "0"}, {"need_personal_recommend", "1"},
+		{"player_so_load", "1"}, {"is_android_pad_screen", "0"},
+		{"device_id", id.DeviceID}, {"iid", id.InstallID}, {"cdid", id.CDID},
+		{"video_id", episodeID}, {"video_id_type", "0"}, {"device_level", "1"},
+		{"need_all_video_definition", "1"}, {"need_mp4_align", "0"}, {"use_os_player", "0"},
+		{"video_platform", "1024"}, {"source", "0"}, {"from_video_id", ""},
+	}
+}
+
+// PlaybackTabUserAgent 是 video_tab 请求的 Cronet UA，版本号与 query 的
+// version_code（73932）对齐；与其它接口共用的 73532/74332 UA 对不上会被拒。
+func PlaybackTabUserAgent() string {
+	return "com.phoenix.read/73932 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 QuicVersion:c67e9834 2025-09-08)"
 }
 
 // PlaybackV5Body 只压缩一次；调用方将返回的原始字节同时用于签名和发送。

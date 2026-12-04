@@ -25,8 +25,12 @@ const (
 	PathSeries     = "/novel/player/video_detail/v1/"
 	// PathSeriesBatch is the player's batch detail read (multi_video_detail,
 	// player scene; observed 2026-10-24).
-	PathSeriesBatch     = "/novel/player/multi_video_detail/player/v1"
-	PathPlayback        = "/novel/player/video_model/v1/"
+	PathSeriesBatch = "/novel/player/multi_video_detail/player/v1"
+	PathPlayback    = "/novel/player/video_model/v1/"
+	// PathVideoTab 是 video_tab 无正文取源接口；2026-11-20 起是播放主路径。
+	PathVideoTab = "/reading/bookapi/video_tab/multi_video_model/v1/"
+	// VideoTabHost 是 video_tab 所在的备用主机（sinfonlineb）。
+	VideoTabHost        = "api5-normal-sinfonlineb.fqnovel.com"
 	PathAlbum           = "/novel/player/album_detail/v1/"
 	PathSuggest         = "/reading/bookapi/search/suggest/v1/"
 	PathCue             = "/reading/bookapi/search/cue/v1/"

@@ -76,6 +76,7 @@ func happyHandler(t *testing.T, seen *[]captured) http.Handler {
 		protocol.PathSeries:     "series-response.json",
 		protocol.PathPlayback:   "drm-playback.json",
 		protocol.PathPlaybackV5: "drm-playback.json",
+		protocol.PathVideoTab:   "drm-playback.json",
 		protocol.PathRegister:   "register-response.json",
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -448,6 +449,23 @@ func assertAnonymousWire(t *testing.T, seen []captured) {
 			if hit.Header.Get("x-gorgon") == "" || hit.Header.Get("x-ss-stub") == "" {
 				t.Fatal("series signature missing")
 			}
+		case protocol.PathVideoTab:
+			played = true
+			q, _ := url.ParseQuery(hit.RawQuery)
+			if q.Get("version_code") != "73932" || q.Get("device_id") != "7100000000000001" || q.Get("iid") != "7100000000000002" || q.Get("video_id") != "7100000000000201" {
+				t.Fatalf("tab query = %s", hit.RawQuery)
+			}
+			if !strings.Contains(hit.Header.Get("User-Agent"), "com.phoenix.read/73932 ") {
+				t.Fatalf("tab UA = %v", hit.Header)
+			}
+			if hit.Header.Get("x-argus") == "" || hit.Header.Get("x-ladon") == "" {
+				t.Fatal("tab Argus/Ladon missing")
+			}
+			for _, h := range []string{"x-medusa", "x-gorgon", "x-helios"} {
+				if hit.Header.Get(h) != "" {
+					t.Fatalf("tab carries %s", h)
+				}
+			}
 		case protocol.PathPlaybackV5:
 			played = true
 			q, _ := url.ParseQuery(hit.RawQuery)
@@ -601,8 +619,8 @@ func TestClearPlaybackReturnsPlayableStream(t *testing.T) {
 		switch r.URL.Path {
 		case protocol.PathRegister:
 			_, _ = w.Write(reg)
-		case protocol.PathPlayback:
-			signed = r.Header.Get("x-gorgon") != "" && r.Header.Get("x-ss-stub") != ""
+		case protocol.PathVideoTab, protocol.PathPlayback:
+			signed = r.Header.Get("x-argus") != "" || (r.Header.Get("x-gorgon") != "" && r.Header.Get("x-ss-stub") != "")
 			_, _ = w.Write(clear)
 		default:
 			http.NotFound(w, r)

@@ -327,6 +327,7 @@ func playSeries(ctx context.Context, client *sdk.Client, rec *recorder, cfg Conf
 		return checks
 	}
 
+	rec.forget(protocol.PathVideoTab)
 	rec.forget(protocol.PathPlaybackV5)
 	rec.forget(protocol.PathPlayback)
 	pb, err := client.ResolvePlayback(ctx, page.Items[0].ID, sdk.PlaybackOptions{})
@@ -342,13 +343,17 @@ func playSeries(ctx context.Context, client *sdk.Client, rec *recorder, cfg Conf
 			playbackFixture = "drm-playback.json"
 		}
 	}
-	// ResolvePlayback tries V5 first and only then the legacy route, so a
-	// recorded legacy body means V5 came back empty and the fallback answered.
-	playbackPath := protocol.PathPlayback
+	// ResolvePlayback tries video_tab first, then the V5 POST, and only then the
+	// legacy route, so a recorded legacy body means the earlier routes came back
+	// empty and the fallback answered.
+	playbackPath := protocol.PathVideoTab
 	if !rec.has(playbackPath) {
 		playbackPath = protocol.PathPlaybackV5
-		rec.rewrite(playbackPath, func(b []byte) []byte { return episodeEnvelope(b, page.Items[0].ID) })
 	}
+	if !rec.has(playbackPath) {
+		playbackPath = protocol.PathPlayback
+	}
+	rec.rewrite(playbackPath, func(b []byte) []byte { return episodeEnvelope(b, page.Items[0].ID) })
 	checks = append(checks, rec.check(cfg, name+" playback", playbackFixture, playbackPath, err))
 	if err != nil || !pb.Protected {
 		return checks

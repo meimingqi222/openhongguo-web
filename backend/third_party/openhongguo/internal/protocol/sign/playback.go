@@ -49,10 +49,14 @@ var (
 )
 
 // SignPlaybackPOST signs the video_model request. It is SignPOST plus real
-// x-argus and x-ladon headers, and it drops x-medusa: when the account-style
-// Medusa header rides along with a valid 551 envelope the live service answers
-// playback with an empty 200 body, while removing it returns the full model
-// (observed 2026-11-10). Account and non-playback requests keep their Medusa.
+// x-argus and x-ladon headers.
+//
+// x-medusa stays on the request. Until 2026-11-10 the service answered playback
+// with an empty 200 body whenever the Medusa header rode along with a valid 551
+// envelope, so this function dropped it; since 2026-11-23 the service does the
+// opposite and answers playback without Medusa with that same empty body, while
+// the device layout the message now carries (field 21 = 369) returns the full
+// model (observed 2026-11-25).
 func SignPlaybackPOST(path string, pairs [][2]string, nowMillis int64, deviceID, versionName string, body []byte, entropy *Entropy) (string, map[string]string) {
 	query, headers := signRequest(path, pairs, nowMillis, deviceID, versionName, body, entropy)
 	// signRequest may bump khronos by a few milliseconds to pick an F13 branch,
@@ -65,6 +69,22 @@ func SignPlaybackPOST(path string, pairs [][2]string, nowMillis int64, deviceID,
 	}
 	aid := playbackAID(query)
 	headers["x-argus"] = argusHeader(query, bodyMD5, ts, randUint32(), aid, queryValue(query, "device_id"), queryValue(query, "iid"))
+	headers["x-ladon"] = ladonHeader(ts, randUint32(), aid)
+	return query, headers
+}
+
+// SignPlaybackGET signs a body-less video_tab GET. Like SignPlaybackPOST it
+// carries a real 551 Argus + Ladon envelope, but drops the medusa/gorgon/helios
+// catalog envelope that the video_tab family does not ride along with.
+func SignPlaybackGET(path string, pairs [][2]string, nowMillis int64, deviceID, versionName string) (string, map[string]string) {
+	query, headers := signRequest(path, pairs, nowMillis, deviceID, versionName, nil, nil)
+	khronos, _ := strconv.ParseUint(headers["x-khronos"], 10, 64)
+	ts := uint32(khronos)
+	aid := playbackAID(query)
+	delete(headers, "x-medusa")
+	delete(headers, "x-gorgon")
+	delete(headers, "x-helios")
+	headers["x-argus"] = argusHeader(query, [16]byte{}, ts, randUint32(), aid, queryValue(query, "device_id"), queryValue(query, "iid"))
 	headers["x-ladon"] = ladonHeader(ts, randUint32(), aid)
 	return query, headers
 }

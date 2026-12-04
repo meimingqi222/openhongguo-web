@@ -108,6 +108,7 @@ func (f *fixtureTransport) Do(_ context.Context, req *sdk.Request) (*sdk.Respons
 		protocol.PathSeries:          "series-response.json",
 		protocol.PathPlayback:        "clear-playback.json",
 		protocol.PathPlaybackV5:      "clear-playback.json",
+		protocol.PathVideoTab:        "clear-playback.json",
 		protocol.PathSuggest:         "suggest-response.json",
 		protocol.PathCue:             "cue-response.json",
 		protocol.PathCategory:        "category-front.json",

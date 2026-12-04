@@ -16,8 +16,9 @@ import (
 type PlaybackOptions struct{}
 
 // ResolvePlayback 加载一集的各清晰度地址、编码和码率。
-// 优先使用 V5 手机端协议，空响应或接口不支持时兼容旧播放接口。
-// 受保护的模型与 ErrDRMProtected 一起返回，可继续交给 ContentKey。
+// 主路径为 video_tab 无正文 GET（真实 Argus/Ladon 签名）；空响应时回退 V5
+// 手机端 gzip POST，再回退旧 video_model 接口。受保护的模型与 ErrDRMProtected
+// 一起返回，可继续交给 ContentKey。
 func (c *Client) ResolvePlayback(ctx context.Context, episodeID string, _ PlaybackOptions) (*model.Playback, error) {
 	if !validID(episodeID) {
 		return nil, fmt.Errorf("invalid episode ID")
@@ -35,24 +36,13 @@ func (c *Client) ResolvePlayback(ctx context.Context, episodeID string, _ Playba
 			return nil, err
 		}
 		var raw []byte
-		// Prefer the video_model/v1 endpoint (with x-medusa preserved per PR #25) first,
-		// falling back to V5 only if it fails, avoiding 2 wasted empty V5 round-trips.
-		legacyBody, bodyErr := protocol.PlaybackBody(episodeID)
-		if bodyErr == nil {
-			ticket := c.clock().UnixMilli()
-			query, headers := sign.SignPlaybackPOST(protocol.PathPlayback, protocol.DeviceQueryPairs(c.identity(p)), ticket, p.DeviceID, protocol.VersionName, legacyBody, nil)
-			raw, _, err = c.doRaw(ctx, "POST", c.apiOrigin+protocol.PathPlayback+"?"+query, anonymousHeaders(c, p, ticket, headers), legacyBody)
-			if ctxErr := ctx.Err(); ctxErr != nil {
-				return nil, ctxErr
-			}
-		} else {
-			err = bodyErr
-		}
-		if err != nil {
+		// 主路径：video_tab 无正文 GET。
+		if raw, err = c.fetchPlaybackTab(ctx, p, episodeID); err != nil {
 			if !errors.Is(err, ErrAnonymousLimited) && !playbackRouteUnavailable(err) {
 				return nil, err
 			}
-			legacyErr := err
+			tabErr := err
+			// 回退 1：V5 手机端 gzip POST（medusa 信封）。
 			for attempt := 0; attempt < 2; attempt++ {
 				if err = ctx.Err(); err != nil {
 					return nil, err
@@ -80,10 +70,25 @@ func (c *Client) ResolvePlayback(ctx context.Context, episodeID string, _ Playba
 				}
 			}
 			if err != nil {
-				if playbackRouteUnavailable(err) {
-					return nil, legacyErr
+				if !errors.Is(err, ErrAnonymousLimited) && !playbackRouteUnavailable(err) {
+					return nil, err
 				}
-				return nil, err
+				legacyBody, bodyErr := protocol.PlaybackBody(episodeID)
+				if bodyErr != nil {
+					return nil, bodyErr
+				}
+				ticket := c.clock().UnixMilli()
+				query, headers := sign.SignPlaybackPOST(protocol.PathPlayback, protocol.DeviceQueryPairs(c.identity(p)), ticket, p.DeviceID, protocol.VersionName, legacyBody, nil)
+				raw, _, err = c.doRaw(ctx, "POST", c.apiOrigin+protocol.PathPlayback+"?"+query, anonymousHeaders(c, p, ticket, headers), legacyBody)
+				if ctxErr := ctx.Err(); ctxErr != nil {
+					return nil, ctxErr
+				}
+				if err != nil {
+					if playbackRouteUnavailable(err) {
+						return nil, tabErr
+					}
+					return nil, err
+				}
 			}
 		}
 		playback, err := protocol.ParsePlayback(raw, episodeID)
@@ -95,6 +100,25 @@ func (c *Client) ResolvePlayback(ctx context.Context, episodeID string, _ Playba
 		}
 		return playback, nil
 	})
+}
+
+// fetchPlaybackTab 走 video_tab 无正文 GET：真实 551 Argus + Ladon 签名，
+// 不带 medusa/gorgon/helios 目录信封。这是 2026-11-20 起的播放主路径。
+// 与其它读取接口共用 apiOrigin（sinfonlinea 与备用域都 serve 该端点）。
+func (c *Client) fetchPlaybackTab(ctx context.Context, p *DeviceProfile, episodeID string) ([]byte, error) {
+	ticket := c.clock().UnixMilli()
+	query, headers := sign.SignPlaybackGET(
+		protocol.PathVideoTab,
+		protocol.PlaybackTabPairs(c.identity(p), episodeID),
+		ticket, p.DeviceID, protocol.VersionName,
+	)
+	headers = anonymousHeaders(c, p, ticket, headers)
+	headers["User-Agent"] = protocol.PlaybackTabUserAgent()
+	headers["Accept"] = "application/json; charset=utf-8,application/x-protobuf"
+	headers["x-tt-store-region"] = "cn"
+	headers["x-tt-store-region-src"] = "did"
+	raw, _, err := c.doRaw(ctx, "GET", c.apiOrigin+protocol.PathVideoTab+"?"+query, headers, nil)
+	return raw, err
 }
 
 func playbackRouteUnavailable(err error) bool {

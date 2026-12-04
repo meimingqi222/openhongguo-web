@@ -469,8 +469,7 @@ func ParseSearchTab(raw []byte, tabType int) (*CatalogPage, error) {
 					desc := firstNonEmpty(v.VideoDetail.Intro, v.SubTitle)
 					page.Items = append(page.Items, model.SeriesSummary{
 						ID: id, Title: title, Description: desc,
-						CoverURL: cover, CoverExpiresAt: URLLifetime(cover),
-						EpisodeCount: v.VideoDetail.EpisodeCount,
+						CoverURL: cover, CoverExpiresAt: URLLifetime(cover), EpisodeCount: v.VideoDetail.EpisodeCount,
 					})
 					continue
 				}
@@ -777,6 +776,13 @@ func ParsePlayback(raw []byte, episodeID string) (*model.Playback, error) {
 		return nil, fmt.Errorf("playback code %s", env.Code.String())
 	}
 	entry := env.Data
+	if vmd, ok := entry["video_model_data"]; ok {
+		var grouped map[string]json.RawMessage
+		if err := json.Unmarshal(vmd, &grouped); err != nil {
+			return nil, fmt.Errorf("playback video_model_data is not an object: %w", err)
+		}
+		entry = grouped
+	}
 	if group, ok := entry["1004"]; ok {
 		var grouped map[string]json.RawMessage
 		if err := json.Unmarshal(group, &grouped); err != nil {
