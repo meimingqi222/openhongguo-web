@@ -49,14 +49,9 @@ var (
 )
 
 // SignPlaybackPOST signs the video_model request. It is SignPOST plus real
-// x-argus and x-ladon headers.
-//
-// x-medusa stays on the request. Until 2026-11-10 the service answered playback
-// with an empty 200 body whenever the Medusa header rode along with a valid 551
-// envelope, so this function dropped it; since 2026-11-23 the service does the
-// opposite and answers playback without Medusa with that same empty body, while
-// the device layout the message now carries (field 21 = 369) returns the full
-// model (observed 2026-11-25).
+// x-argus and x-ladon headers while retaining x-medusa: since 2026-11-23 the
+// service requires x-medusa on playback requests (dropping it returns an empty
+// 200 body) and accepts it alongside a 551 envelope when device flags are clean.
 func SignPlaybackPOST(path string, pairs [][2]string, nowMillis int64, deviceID, versionName string, body []byte, entropy *Entropy) (string, map[string]string) {
 	query, headers := signRequest(path, pairs, nowMillis, deviceID, versionName, body, entropy)
 	// signRequest may bump khronos by a few milliseconds to pick an F13 branch,
@@ -104,8 +99,12 @@ func argusHeader(query string, bodyMD5 [16]byte, ts, nonce uint32, aid, deviceID
 	counters := concat(
 		pbVarint(1, 1), pbVarint(2, 1), pbVarint(3, 1), pbVarint(7, 0xc792eccc),
 	)
+	deviceModel := queryValue(query, "device_type")
+	if deviceModel == "" {
+		deviceModel = "NX551J"
+	}
 	device := concat(
-		pbString(1, "NX551J"), pbVarint(2, 8196), pbVarint(4, 0x80e0d800),
+		pbString(1, deviceModel), pbVarint(2, 8196), pbVarint(4, 0x80e0d800),
 	)
 	bean := concat(
 		pbVarint(1, 1077940818),

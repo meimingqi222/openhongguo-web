@@ -128,8 +128,6 @@ func TestSignPlaybackPOSTShape(t *testing.T) {
 	body := []byte(`{"req_type":1}`)
 	_, headers := SignPlaybackPOST("/novel/player/video_model/v1/", pairs, 1_700_000_000_123, "7000000000000000001", "7.3.9.32", body, ent)
 
-	// Since 2026-11-23 the service answers playback without x-medusa with an
-	// empty body, so the header has to ride along with the 551 envelope.
 	if headers["x-medusa"] == "" {
 		t.Fatal("playback request must carry x-medusa")
 	}
@@ -145,5 +143,15 @@ func TestSignPlaybackPOSTShape(t *testing.T) {
 	}
 	if headers["x-ss-stub"] == "" {
 		t.Fatal("POST must keep x-ss-stub")
+	}
+}
+
+func TestArgusBindsDeviceTypeWhenPresent(t *testing.T) {
+	const baseQuery = "aid=8662&device_id=7000000000000000001&iid=7000000000000000002&version_name=7.4.3.32&ts=1700000000"
+	body := []byte(`{"video_id":"7543196048185887806"}`)
+	fallback := testArgus(baseQuery, body, 1_700_000_000, 7)
+	explicit := testArgus(baseQuery+"&device_type=23127PN0CC", body, 1_700_000_000, 7)
+	if explicit == fallback {
+		t.Fatal("argus ignored query device_type")
 	}
 }
